@@ -84,4 +84,4 @@ Deliberate simplifications: long-only constraint, sample covariance (no shrinkag
 
 ## Author
 
-Alessandro Gaudio — BSc Economics, Management & Computer Science @ Bocconi University
+Alessandro Gaudio
