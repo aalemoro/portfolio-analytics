@@ -138,7 +138,7 @@ pip install pytest
 python -m pytest
 ```
 
-The tests compare the metrics with values worked out by hand, and the optimizer with portfolios that have a closed form (the minimum variance of two assets, the tangency portfolio of uncorrelated assets) and with its own random cloud, which must never beat the frontier. They rerun `generate_sample_data.py` and compare the result with the committed prices, run the example against the output shown above, and run the usage snippet with a stand-in for `yfinance` that answers from the sample prices. CI runs them on Python 3.10 and 3.12, and once more with the oldest versions that `requirements.txt` allows.
+The tests compare the metrics with values worked out by hand, and the optimizer with portfolios that have a closed form (the minimum variance of two assets, the tangency portfolio of uncorrelated assets) and with its own random cloud, which must never beat the frontier. They rerun `generate_sample_data.py` and compare the result with the committed prices, run the example against the output shown above, and run the usage snippet with a stand-in for `yfinance` that answers from the sample prices. CI runs them on Python 3.10 and 3.12, and once more with the oldest versions that `requirements.txt` allows. A job started by hand runs the usage snippet against Yahoo Finance itself.
 
 ## Limitations & possible extensions
 
@@ -151,7 +151,7 @@ Worth knowing before relying on a figure:
 - **A fixed-weight portfolio is rebalanced every day at no cost.** `portfolio_returns()` applies the same weights to each day's returns.
 - **VaR and CVaR are one-day figures** at the chosen confidence, read from the empirical distribution (with numpy's interpolated percentile) or from a normal fit. Nothing scales them to longer horizons.
 - **`max_drawdown()` needs the starting value.** Given a value series built from returns, it misses a loss on the first day unless the initial value is put in front, as the example does.
-- **`fetch_prices()` depends on `yfinance`**, an unofficial client of Yahoo Finance that can change or be refused. The tests exercise it against a stand-in, never against Yahoo, whose terms of use apply to the data.
+- **`fetch_prices()` depends on `yfinance`**, an unofficial client of Yahoo Finance that can change or be refused; Yahoo's terms of use apply to the data. The tests exercise it against a stand-in. The usage snippet was also run as written against Yahoo Finance, in a [CI run of 23 December 2026](https://github.com/aalemoro/portfolio-analytics/actions/runs/51261726836) with yfinance 1.9.0. On a fresh machine yfinance lost one ticker of the five in each of three runs (`OperationalError('database is locked')`), which is why `fetch_prices()` asks once more for a ticker that comes back empty and names it in an error if it stays empty.
 
 For study and research. Not investment advice.
 
