@@ -83,16 +83,47 @@ def test_fetch_prices_with_columns_that_are_not_grouped_by_ticker(fake_yfinance,
     assert prices["Close"].tolist() == [1.5, 2.5, 3.5]
 
 
-def test_fetch_prices_names_a_ticker_that_came_back_empty(fake_yfinance, monkeypatch):
+def partial_download(close: pd.DataFrame, later: dict):
+    """A yfinance.download that answers a request for several tickers with
+    `close`, and a request for one ticker with what `later` holds for it."""
+    calls = []
+
+    def download(tickers, **kwargs):
+        calls.append(tickers)
+        if isinstance(tickers, str):
+            frame = later.get(tickers, pd.DataFrame())
+            return frame if frame.empty else pd.concat({"Close": frame}, axis=1)
+        return pd.concat({"Close": close}, axis=1)
+
+    return download, calls
+
+
+def test_fetch_prices_asks_again_for_a_ticker_that_came_back_empty(fake_yfinance, monkeypatch):
     # What yfinance 1.9.0 returned in CI on 23 December 2026 when the download
     # of one ticker out of five failed: its column, with no price in it. The
     # table used to come back empty, and the first metric divided by zero.
     days = pd.bdate_range("2024-01-01", periods=3)
     close = pd.DataFrame({"AAPL": [10.0, 11.0, 12.0], "JPM": [np.nan] * 3, "KO": [5.0, 5.0, 6.0]}, index=days)
-    monkeypatch.setattr(fake_yfinance, "download",
-                        lambda *args, **kwargs: pd.concat({"Close": close}, axis=1))
-    with pytest.raises(RuntimeError, match="no prices for JPM"):
-        fetch_prices(["AAPL", "JPM", "KO"], start="2024-01-01")
+    download, calls = partial_download(close, {"JPM": pd.DataFrame({"JPM": [7.0, 8.0, 9.0]}, index=days)})
+    monkeypatch.setattr(fake_yfinance, "download", download)
+
+    prices = fetch_prices(["AAPL", "JPM", "KO"], start="2024-01-01")
+    assert calls == [["AAPL", "JPM", "KO"], "JPM"]
+    assert list(prices.columns) == ["AAPL", "JPM", "KO"]
+    assert prices["JPM"].tolist() == [7.0, 8.0, 9.0]
+    assert prices["AAPL"].tolist() == [10.0, 11.0, 12.0]
+
+
+def test_fetch_prices_names_a_ticker_that_stays_empty(fake_yfinance, monkeypatch):
+    days = pd.bdate_range("2024-01-01", periods=3)
+    close = pd.DataFrame({"AAPL": [10.0, 11.0, 12.0], "NOPE": [np.nan] * 3, "ZZZZ": [np.nan] * 3}, index=days)
+    still_empty = pd.DataFrame({"ZZZZ": [np.nan] * 3}, index=days)
+    download, calls = partial_download(close, {"ZZZZ": still_empty})
+    monkeypatch.setattr(fake_yfinance, "download", download)
+
+    with pytest.raises(RuntimeError, match="no prices for NOPE, ZZZZ"):
+        fetch_prices(["AAPL", "NOPE", "ZZZZ"], start="2024-01-01")
+    assert calls == [["AAPL", "NOPE", "ZZZZ"], "NOPE", "ZZZZ"]
 
 
 def test_fetch_prices_says_when_nothing_came_back(fake_yfinance, monkeypatch):
