@@ -22,6 +22,8 @@ def annualized_return(returns: pd.Series | pd.DataFrame) -> float | pd.Series:
     convention, the mean daily return times 252 (see annualized_inputs)."""
     compounded = (1 + returns).prod()
     n_days = returns.shape[0]
+    if n_days == 0:
+        raise ValueError("annualized_return needs at least one daily return")
     return compounded ** (TRADING_DAYS / n_days) - 1
 
 

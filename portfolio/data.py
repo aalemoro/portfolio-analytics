@@ -30,7 +30,19 @@ def fetch_prices(tickers: list[str], start: str, end: str | None = None) -> pd.D
         ) from exc
 
     data = yf.download(tickers, start=start, end=end, auto_adjust=True, progress=False)
+    if data.empty:
+        raise RuntimeError(f"Yahoo Finance returned no prices for {', '.join(tickers)}")
     prices = data["Close"] if isinstance(data.columns, pd.MultiIndex) else data[["Close"]]
+
+    # yfinance reports a ticker it could not download on the console and
+    # leaves its column empty. Dropping incomplete rows would then drop every
+    # row and hand back an empty table, so say which ticker is missing instead.
+    missing = [str(column) for column in prices.columns if prices[column].isna().all()]
+    if missing:
+        raise RuntimeError(
+            f"no prices for {', '.join(missing)}: the symbol may be wrong, or its "
+            "download failed (yfinance prints the reason)"
+        )
     return prices.dropna(how="all").ffill().dropna()
 
 

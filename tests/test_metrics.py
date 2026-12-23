@@ -32,6 +32,11 @@ def test_annualized_return_compounds():
     assert annualized_return(half) == pytest.approx(1.05**2 - 1)
 
 
+def test_annualized_return_of_nothing_is_an_error():
+    with pytest.raises(ValueError, match="at least one daily return"):
+        annualized_return(pd.Series([], dtype=float))
+
+
 def test_annualized_return_of_a_table_is_per_column():
     returns = pd.DataFrame({"X": [0.001] * 252, "Y": [0.0] * 252})
     result = annualized_return(returns)

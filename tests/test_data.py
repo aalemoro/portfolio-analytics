@@ -83,6 +83,24 @@ def test_fetch_prices_with_columns_that_are_not_grouped_by_ticker(fake_yfinance,
     assert prices["Close"].tolist() == [1.5, 2.5, 3.5]
 
 
+def test_fetch_prices_names_a_ticker_that_came_back_empty(fake_yfinance, monkeypatch):
+    # What yfinance 1.9.0 returned in CI on 23 December 2026 when the download
+    # of one ticker out of five failed: its column, with no price in it. The
+    # table used to come back empty, and the first metric divided by zero.
+    days = pd.bdate_range("2024-01-01", periods=3)
+    close = pd.DataFrame({"AAPL": [10.0, 11.0, 12.0], "JPM": [np.nan] * 3, "KO": [5.0, 5.0, 6.0]}, index=days)
+    monkeypatch.setattr(fake_yfinance, "download",
+                        lambda *args, **kwargs: pd.concat({"Close": close}, axis=1))
+    with pytest.raises(RuntimeError, match="no prices for JPM"):
+        fetch_prices(["AAPL", "JPM", "KO"], start="2024-01-01")
+
+
+def test_fetch_prices_says_when_nothing_came_back(fake_yfinance, monkeypatch):
+    monkeypatch.setattr(fake_yfinance, "download", lambda *args, **kwargs: pd.DataFrame())
+    with pytest.raises(RuntimeError, match="no prices for AAPL, MSFT"):
+        fetch_prices(["AAPL", "MSFT"], start="2024-01-01")
+
+
 def test_fetch_prices_says_how_to_get_yfinance(monkeypatch):
     monkeypatch.setitem(sys.modules, "yfinance", None)
     with pytest.raises(ImportError, match="pip install yfinance"):
