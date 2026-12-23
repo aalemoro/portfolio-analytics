@@ -1,0 +1,89 @@
+"""The bundled sample prices, the script that made them, and fetch_prices
+against a stand-in for yfinance (no test reaches Yahoo Finance)."""
+
+import subprocess
+import sys
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from portfolio import fetch_prices, load_sample_prices
+from tests.conftest import ROOT
+
+
+def test_sample_prices_are_five_assets_over_three_years(sample_prices):
+    assert sample_prices.shape == (756, 5)
+    assert list(sample_prices.columns) == ["TECH_A", "TECH_B", "BANK_C", "ENERGY_D", "STAPLES_E"]
+    assert isinstance(sample_prices.index, pd.DatetimeIndex)
+    assert sample_prices.index.is_monotonic_increasing and sample_prices.index.is_unique
+    assert sample_prices.index[0] == pd.Timestamp("2023-08-08")
+    assert sample_prices.index[-1] == pd.Timestamp("2026-06-30")
+    assert (sample_prices.index.day_of_week < 5).all()
+    assert not sample_prices.isna().any().any()
+    assert (sample_prices > 0).all().all()
+
+
+def test_loading_twice_gives_separate_tables():
+    first = load_sample_prices()
+    first.iloc[0, 0] = -1.0
+    assert load_sample_prices().iloc[0, 0] > 0
+
+
+def test_the_script_reproduces_the_sample_prices(tmp_path, sample_prices):
+    # The README calls generate_sample_data.py the script that produced the
+    # dataset: run it in an empty folder and compare with the committed file.
+    (tmp_path / "data").mkdir()
+    subprocess.run([sys.executable, str(ROOT / "generate_sample_data.py")], cwd=tmp_path,
+                   check=True, capture_output=True)
+    made = pd.read_csv(tmp_path / "data" / "sample_prices.csv", index_col=0, parse_dates=True)
+    assert list(made.columns) == list(sample_prices.columns)
+    assert made.index.equals(sample_prices.index)
+    # Prices are written with four decimals.
+    np.testing.assert_allclose(made.values, sample_prices.values, rtol=0, atol=1.5e-4)
+
+
+def test_fetch_prices_returns_the_close_of_each_ticker(fake_yfinance, sample_prices):
+    prices = fetch_prices(["AAA", "BBB", "CCC"], start="2024-01-01", end="2024-03-01")
+    assert list(prices.columns) == ["AAA", "BBB", "CCC"]
+    assert prices.index[0] >= pd.Timestamp("2024-01-01")
+    assert prices.index[-1] <= pd.Timestamp("2024-03-01")
+    expected = sample_prices.loc["2024-01-01":"2024-03-01"].iloc[:, :3]
+    assert (prices.values == expected.values).all()
+
+    call = fake_yfinance.calls[0]
+    assert call["tickers"] == ["AAA", "BBB", "CCC"]
+    assert call["start"] == "2024-01-01" and call["end"] == "2024-03-01"
+    # Adjusted prices, so that dividends and splits do not look like losses.
+    assert call["auto_adjust"] is True
+    assert call["progress"] is False
+
+
+def test_fetch_prices_fills_gaps_and_drops_days_before_the_last_listing(fake_yfinance, monkeypatch):
+    days = pd.bdate_range("2024-01-01", periods=5)
+    close = pd.DataFrame({"OLD": [10.0, np.nan, 12.0, np.nan, 14.0],
+                          "NEW": [np.nan, np.nan, 5.0, 5.5, 6.0]}, index=days)
+    monkeypatch.setattr(fake_yfinance, "download",
+                        lambda *args, **kwargs: pd.concat({"Close": close}, axis=1))
+    prices = fetch_prices(["OLD", "NEW"], start="2024-01-01")
+    # The day with no price at all goes; a missing price takes the one before
+    # it; the day before NEW has any price goes.
+    assert list(prices.index) == [days[2], days[3], days[4]]
+    assert prices["OLD"].tolist() == [12.0, 12.0, 14.0]
+    assert prices["NEW"].tolist() == [5.0, 5.5, 6.0]
+
+
+def test_fetch_prices_with_columns_that_are_not_grouped_by_ticker(fake_yfinance, monkeypatch):
+    # Some versions of yfinance return plain columns for a single ticker.
+    days = pd.bdate_range("2024-01-01", periods=3)
+    flat = pd.DataFrame({"Open": [1.0, 2.0, 3.0], "Close": [1.5, 2.5, 3.5]}, index=days)
+    monkeypatch.setattr(fake_yfinance, "download", lambda *args, **kwargs: flat)
+    prices = fetch_prices(["ONE"], start="2024-01-01")
+    assert list(prices.columns) == ["Close"]
+    assert prices["Close"].tolist() == [1.5, 2.5, 3.5]
+
+
+def test_fetch_prices_says_how_to_get_yfinance(monkeypatch):
+    monkeypatch.setitem(sys.modules, "yfinance", None)
+    with pytest.raises(ImportError, match="pip install yfinance"):
+        fetch_prices(["AAPL"], start="2024-01-01")
