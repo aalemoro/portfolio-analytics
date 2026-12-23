@@ -54,7 +54,10 @@ print(weights_df.to_string())
 for label, w in [("Max Sharpe", w_sharpe), ("Min Volatility", w_minvol)]:
     ret, vol = portfolio_performance(w, mean, cov)
     pr = portfolio_returns(returns, w)
-    port_value = (1 + pr).cumprod()
+    # Value of 1 invested on the first day. The starting value comes first, so
+    # that a loss on the very first day counts as a drawdown too.
+    start = pd.Series([1.0], index=[prices.index[0]])
+    port_value = pd.concat([start, (1 + pr).cumprod()])
     print(f"\n{label} portfolio")
     print(f"  Ann. return:     {ret:8.2%}")
     print(f"  Ann. volatility: {vol:8.2%}")
