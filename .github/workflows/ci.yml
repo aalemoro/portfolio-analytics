@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      live:
+        description: "Also run the README's usage snippet against Yahoo Finance"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: Python ${{ matrix.python }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Install, as the README says
+        run: pip install -r requirements.txt
+      - name: The README's example
+        run: python examples/example_portfolio.py
+      - name: Tests
+        run: |
+          pip install pytest
+          python -m pytest
+
+  # requirements.txt gives lower bounds: check that they are true.
+  oldest:
+    name: Oldest versions that requirements.txt allows
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+      - name: Install the lower bounds
+        run: |
+          sed 's/>=/==/' requirements.txt > oldest.txt
+          cat oldest.txt
+          pip install -r oldest.txt pytest
+      - name: The README's example
+        run: python examples/example_portfolio.py
+      - name: Tests
+        run: python -m pytest
+
+  # The usage snippet of the README asks Yahoo Finance for real prices. The
+  # tests run it against a stand-in; this job, started by hand, runs it as
+  # written. Yahoo can refuse a shared runner, so it is not part of every push.
+  live:
+    name: Usage snippet against Yahoo Finance
+    if: github.event_name == 'workflow_dispatch' && inputs.live
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install, as the README says
+        run: |
+          pip install -r requirements.txt
+          pip install yfinance
+          pip list | grep -i -E "yfinance|pandas|numpy|scipy"
+      - name: The README's usage snippet
+        run: |
+          python .github/scripts/readme_snippet.py > snippet.py
+          cat snippet.py
+          python snippet.py
+          ls -l frontier.png
