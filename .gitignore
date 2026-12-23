@@ -1,3 +1,10 @@
 __pycache__/
 *.pyc
 .DS_Store
+.pytest_cache/
+.venv/
+
+# Written by examples/example_portfolio.py and by the README snippet; the
+# picture the README shows is docs/efficient_frontier.png.
+/efficient_frontier.png
+/frontier.png
