@@ -17,7 +17,9 @@ def daily_returns(prices: pd.DataFrame) -> pd.DataFrame:
 
 
 def annualized_return(returns: pd.Series | pd.DataFrame) -> float | pd.Series:
-    """Geometric annualized return from daily returns."""
+    """Geometric annualized return from daily returns: what the series
+    compounded to, scaled to 252 days. The optimizer works with the other
+    convention, the mean daily return times 252 (see annualized_inputs)."""
     compounded = (1 + returns).prod()
     n_days = returns.shape[0]
     return compounded ** (TRADING_DAYS / n_days) - 1
@@ -36,7 +38,12 @@ def sharpe_ratio(returns: pd.Series | pd.DataFrame, risk_free: float = 0.0):
 
 
 def max_drawdown(prices: pd.Series) -> float:
-    """Worst peak-to-trough decline of a price (or portfolio value) series."""
+    """Worst peak-to-trough decline of a price (or portfolio value) series.
+
+    The series must include its starting value. A value series built from
+    returns, such as (1 + returns).cumprod(), starts after the first day:
+    put the initial value in front of it, or a loss on that day is missed.
+    """
     running_max = prices.cummax()
     drawdown = prices / running_max - 1
     return drawdown.min()

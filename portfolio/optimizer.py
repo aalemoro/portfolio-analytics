@@ -22,14 +22,20 @@ class FrontierPoint:
 
 
 def annualized_inputs(returns: pd.DataFrame) -> tuple[np.ndarray, np.ndarray]:
-    """Annualized mean return vector and covariance matrix from daily returns."""
+    """Annualized mean return vector and covariance matrix from daily returns.
+
+    The mean is arithmetic: the mean daily return times 252, the input of
+    mean-variance optimization. It is not the geometric return that
+    metrics.annualized_return gives for the same series.
+    """
     mean = returns.mean().values * TRADING_DAYS
     cov = returns.cov().values * TRADING_DAYS
     return mean, cov
 
 
 def portfolio_performance(weights, mean, cov) -> tuple[float, float]:
-    """(annualized return, annualized volatility) of a weight vector."""
+    """(annualized return, annualized volatility) of a weight vector, the
+    return being the arithmetic one of annualized_inputs."""
     ret = float(weights @ mean)
     vol = float(np.sqrt(weights @ cov @ weights))
     return ret, vol
